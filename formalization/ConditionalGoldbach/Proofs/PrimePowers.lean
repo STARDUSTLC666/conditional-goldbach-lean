@@ -199,3 +199,84 @@ theorem goldbach_le_badGoldbachMass_add_primePairCount (N : ℕ) (hN : 0 < N)
 
 
 end ConditionalGoldbach
+
+/-!
+# A one-logarithm bound on the contribution from proper prime powers
+
+For a prime p whose largest exponent up to N is k, the contribution to
+ψ(N) - θ(N) has multiplicity k - 1. This is at most twice the multiplicity
+at the integer square root of N. We keep the upstream estimate for small N.
+-/
+
+@[expose] public section
+
+open Finset Chebyshev
+namespace ConditionalGoldbach
+
+private theorem log_le_twice_log_sqrt_add_one {p : ℕ} (hp : p.Prime) (N : ℕ) :
+    Nat.log p N ≤ 2 * Nat.log p N.sqrt + 1 := by
+  have h := Nat.sqrt_lt.mp (Nat.lt_pow_succ_log_self hp.one_lt N.sqrt)
+  rw [← pow_add] at h
+  have h' := Nat.log_lt_of_lt_pow' (by omega) h
+  omega
+
+theorem psi_sub_theta_le_twice_psi_sqrt (N : ℕ) :
+    psi N - theta N ≤ 2 * psi N.sqrt := by
+  have extend : psi N.sqrt =
+      ∑ p ∈ Nat.primesLE N, (Nat.log p N.sqrt : ℝ) * Real.log p := by
+    rw [psi_eq_sum_mul_log_prime]
+    apply sum_subset (Nat.primesLE_mono (Nat.sqrt_le_self N))
+    intro p hp hsmall
+    have hlt : N.sqrt < p := by
+      exact lt_of_not_ge fun h => hsmall (Nat.mem_primesLE.mpr ⟨h, Nat.prime_of_mem_primesLE hp⟩)
+    simp [Nat.log_of_lt hlt]
+  rw [psi_eq_sum_mul_log_prime, theta_eq_sum_primesLE_log, ← sum_sub_distrib, extend, mul_sum]
+  apply sum_le_sum
+  intro p hp
+  have h := Nat.prime_of_mem_primesLE hp
+  have hlog : 0 ≤ Real.log p := Real.log_nonneg (by exact_mod_cast h.one_le)
+  have hmul : (Nat.log p N : ℝ) ≤ 2 * Nat.log p N.sqrt + 1 := by
+    exact_mod_cast log_le_twice_log_sqrt_add_one h N
+  linarith only [mul_le_mul_of_nonneg_right hmul hlog]
+
+/-- A bound of order log N / √N, uniform over all admissible weights. -/
+theorem badGoldbachMass_le_log (N : ℕ) (hN : 0 < N) (φ : ℝ → ℝ) (hφ : IsWeight φ) :
+    badGoldbachMass N φ ≤ 4 * (Real.log 4 + 4) * Real.log N / Real.sqrt N := by
+  have hn : (0 : ℝ) < N := by exact_mod_cast hN
+  have hl : 0 ≤ Real.log N := Real.log_nonneg (by exact_mod_cast hN)
+  have hs : 0 < Real.sqrt N := Real.sqrt_pos.mpr hn
+  have hψ : psi N.sqrt ≤ (Real.log 4 + 4) * Real.sqrt N :=
+    (psi_le_const_mul_self (by positivity)).trans
+      (mul_le_mul_of_nonneg_left Real.nat_sqrt_le_real_sqrt (by positivity))
+  calc
+    _ ≤ _ := badGoldbachMass_le_psi_sub_theta N hN φ hφ
+    _ ≤ (2 * Real.log N / N) * (2 * ((Real.log 4 + 4) * Real.sqrt N)) :=
+      mul_le_mul_of_nonneg_left ((psi_sub_theta_le_twice_psi_sqrt N).trans
+        (mul_le_mul_of_nonneg_left hψ (by norm_num))) (by positivity)
+    _ = _ := by
+      field_simp
+      rw [Real.sq_sqrt hn.le]
+      ring
+
+/-- Use the better of the two explicit errors at each N. -/
+noncomputable def primePowerLoss (N : ℕ) : ℝ :=
+  min (4 * Real.log N ^ 2 / Real.sqrt N)
+    (4 * (Real.log 4 + 4) * Real.log N / Real.sqrt N)
+
+theorem badGoldbachMass_le_loss (N : ℕ) (hN : 0 < N) (φ : ℝ → ℝ) (hφ : IsWeight φ) :
+    badGoldbachMass N φ ≤ primePowerLoss N :=
+  le_min (badGoldbachMass_le_sqrt N hN φ hφ) (badGoldbachMass_le_log N hN φ hφ)
+
+theorem loss_lt_of_log_gt (N : ℕ) (hN : 6 < Real.log N) :
+    primePowerLoss N < 4 * Real.log N ^ 2 / Real.sqrt N := by
+  have hn : N ≠ 0 := by rintro rfl; norm_num at hN
+  have h4 : Real.log 4 ≤ 2 := by
+    rw [show (4 : ℝ) = 2 ^ 2 by norm_num, Real.log_pow]
+    norm_num
+    linarith [Real.log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < 2)]
+  apply lt_of_le_of_lt (min_le_right _ _)
+  apply div_lt_div_of_pos_right _ (by positivity)
+  rw [sq, ← mul_assoc]
+  exact mul_lt_mul_of_pos_right (by linarith) (by linarith)
+
+end ConditionalGoldbach
